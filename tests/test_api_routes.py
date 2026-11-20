@@ -360,3 +360,31 @@ def test_flow_details_include_profiles_and_default():
     assert details["service_context"]["use_cached_results"] is True
     trace_ids = {n["trace_rule_id"] for n in body["nodes"] if n["trace_rule_id"]}
     assert set(details["rule_index"]).issubset(trace_ids)
+
+
+# ---------------------------------------------------------------------------
+# Health check and offline guarantees
+# ---------------------------------------------------------------------------
+
+def test_health_returns_ok():
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    assert res.json()["status"] == "ok"
+
+
+@pytest.mark.parametrize("path", [
+    "/api/builder/clearpass/connect",
+    "/api/builder/clearpass/elements",
+    "/api/builder/ise/connect",
+    "/api/flow/from-ir",
+])
+def test_removed_builder_endpoints_are_gone(path):
+    """The Policy Builder (live appliance connections) was removed to keep the
+    tool strictly offline; none of its endpoints may come back unnoticed."""
+    assert client.post(path, json={}).status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_cdn_backed_docs_pages_are_disabled(path):
+    """FastAPI's interactive docs load assets from public CDNs (not offline)."""
+    assert client.get(path).status_code == 404
