@@ -1,5 +1,8 @@
 services:
   api:
+    # Fixed image names let you build on one machine and `docker save` /
+    # `docker load` onto an offline one (see README, air-gapped install).
+    image: policy-visualizer-api
     build:
       context: .
       dockerfile: api/Dockerfile
@@ -9,6 +12,7 @@ services:
     restart: unless-stopped
 
   frontend:
+    image: policy-visualizer-frontend
     build:
       context: ./frontend
       dockerfile: Dockerfile
