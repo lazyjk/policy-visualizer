@@ -1,86 +1,98 @@
 ![Policy Visualizer](docs/assets/policy_visualizer_icon_package/policy_visualizer_github_banner_fixed_v2.svg)
 
-Policy Visualizer converts a network policy XML service export (or a ClearPass DB backup) into:
+Policy Visualizer turns an **Aruba ClearPass** or **Cisco ISE** policy export, or a **ClearPass DB backup**, into interactive flow diagrams. You can see how each service matches, authenticates, assigns roles and enforces.
 
-- a normalized policy model,
-- a compiled decision-flow graph,
-- and an interactive browser diagram.
+It's built for network administrators who need to understand, review or document NAC policy. It runs **entirely offline** on your own machine: it never connects to a live ClearPass or ISE system and never sends your data anywhere.
 
-**Current release:** v4.0.0-beta.2 (pre-release) · Last GA: v3.3.3
+**Status:** the `main` branch holds the latest release (v4.0.0-beta.2 pre-release; last stable release v3.3.3). The `develop` branch contains the work heading for 4.0.0.
 
 ![Policy Visualizer screenshot](docs/assets/policy-visualizer-screenshot.png)
 
 ## What it does
 
-- Parses **Aruba ClearPass** and **Cisco ISE** service export XML (RADIUS + TACACS); format is auto-detected on upload
-- Also reads a **ClearPass DB backup** (`tipsdb` `.pgdump`), which adds true service evaluation order and every configured object (see [ClearPass DB backups](#clearpass-db-backups-pgdump))
-- Normalizes policy conditions into canonical Boolean expressions
-- Builds deterministic Policy IR and Flow IR
-- Serves Flow IR from a FastAPI backend
-- Renders an interactive flow diagram in a React Flow frontend with WYSIWYG annotation support
-- Surfaces full rule conditions and actions in a Policy Details side panel (click any decision or action node), including each enforcement profile's attributes (e.g. Aruba-User-Role, VLAN); with nothing selected it shows a service summary (template, enabled/monitor mode, auth, policies)
-- Shows key profile attributes (role / VLAN / filter) directly under enforcement action nodes
-- Searches the diagram (node labels, conditions, profile names and attribute values) with next/previous navigation
-- Service picker shows disabled services and template badges. With a DB backup it lists services in ClearPass evaluation order, with "------Name------" divider services as section headers (an XML export doesn't carry that order, so dividers are hidden)
-- **Configuration report**: where each policy, profile, role, auth method and source is used, and which objects nothing uses (complete only for DB backups, since XML exports omit unreferenced objects)
-- **Coverage report**: anonymous feature counts (templates, profile types, condition operators, uninterpreted settings) with no names or values, safe to share to help prioritise support
-- Exports diagrams to PNG, SVG, PDF, and Draw.io format (BETA)
-- Exports PDF with optional policy details appendix (service settings, rule tables, conditions, actions, profile attributes)
-- Supports static SVG/PNG/PDF generation via CLI (ClearPass only; offline/scripted use)
-- **Works fully offline**: the app makes no outbound network connections and never talks to a live ClearPass or ISE system; it only reads the files you upload, and stores nothing
+- Reads **ClearPass** XML exports and DB backups (`tipsdb`), and **Cisco ISE** XML exports (alpha), for RADIUS and TACACS. The file type is detected automatically.
+- Draws each service as an interactive diagram: service match, authentication, role mapping and enforcement, in evaluation order.
+- **Policy Details panel**: click any decision or action to see the full rule condition, the action, and each enforcement profile's attributes (e.g. Aruba-User-Role, VLAN). With nothing selected, it shows a service summary.
+- Shows key profile attributes (role, VLAN, filter) directly under enforcement actions.
+- **Search** across labels, conditions, profile names and attribute values.
+- **Service picker** that shows disabled services and templates. With a DB backup, services are listed in ClearPass evaluation order.
+- **Configuration report**: where each policy, profile, role, auth method and source is used, and which objects nothing uses. This is complete only for DB backups, because XML exports leave out unreferenced objects.
+- **Coverage report**: anonymous feature counts with no names or values, safe to share when asking for support.
+- **Notes**: add rich-text sticky notes to a diagram.
+- **Export**: PNG, SVG, PDF (optionally with a policy-details appendix) and Draw.io (beta), or every service at once as a ZIP.
+- **CLI** for scripted, static diagrams (ClearPass only).
 
-## ClearPass DB backups (.pgdump)
+## Quick start
 
-Besides XML exports, you can upload the `tipsdb` PostgreSQL dump (custom format, `.pgdump`) from a ClearPass configuration backup. It produces the same diagrams as the XML export of the same appliance, and adds:
-
-- **Evaluation order**: services are listed in the order ClearPass evaluates them. XML exports are grouped by service type instead.
-- **Every configured object**, including profiles and roles no service uses, so the Configuration report can list them.
-- Profile types an XML export can't carry: **SNMP** and **Agent** enforcement profiles and **Downloadable User Role** settings.
-
-What is read, and what isn't:
-
-- Only an allow-list of policy tables and columns is read (`src/pgdump_reader.py`). The backup's secret-bearing tables (local and admin users, NAD shared secrets, certificates, auth-source credentials) are never extracted.
-- Literal values of secret-looking profile attributes (passphrases, passwords, PSKs, keys) are shown as `(hidden)`, the way ClearPass blanks them in XML exports.
-- Nothing is stored: the upload is written to a temporary file for `pg_restore` and deleted straight after.
-
-Reading a backup needs `pg_restore` from the PostgreSQL client tools. The Docker image includes it. For local development, install it with `brew install libpq` or `apt install postgresql-client`, or point `PG_RESTORE` at the binary. No database server is needed. The upload limit for backups is 100 MB; change it with `PV_MAX_PGDUMP_MB`, and keep nginx's `client_max_body_size` in step.
-
-## Tech Stack
-
-- **Backend/API:** FastAPI, defusedxml
-- **Compiler pipeline:** Python — ClearPass (`src/parser.py`, `src/normalizer.py`, `src/policy_ir.py`, `src/flow_ir.py`) and Cisco ISE (`src/ise_parser.py`, `src/ise_normalizer.py`, `src/ise_policy_ir.py`, `src/ise_flow_ir.py`)
-- **Frontend:** React + Vite + React Flow + Dagre + Tiptap
-- **Packaging:** Docker + docker-compose
-- **Static rendering:** Graphviz (ClearPass only; offline CLI use)
-
-## Prerequisites
-
-### Option A (recommended): Docker
-
-- Docker Desktop with Compose support
-
-### Option B: Local development
-
-- Python 3.11+
-- Node.js 20+
-- Graphviz installed and on PATH (not required for web app — only needed for CLI static rendering)
-
-## Run with Docker
-
-From repository root:
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine with Compose).
 
 ```bash
+git clone https://github.com/lazyjk/policy-visualizer.git
+cd policy-visualizer
 docker compose up --build
 ```
 
-Then open **http://localhost:8080**.
+Open **http://localhost:8080**.
 
-By default the app is reachable **only from the computer running Docker**.
-The API is not published at all; the web app reaches it internally. To check
-it's up: http://localhost:8080/api/health
+**Try it with a sample file** before using your own data. The repository includes sanitized lab exports:
 
-Settings (optional) go in a file named `.env` next to `docker-compose.yml`,
-or on the command line:
+- ClearPass: [`tests/fixtures/LabKitchenSink.xml`](tests/fixtures/LabKitchenSink.xml), a lab appliance with many service types
+- Cisco ISE: [`tests/fixtures/ISEPolicyConfig.xml`](tests/fixtures/ISEPolicyConfig.xml)
+
+Upload one, pick a service, and click around the diagram.
+
+## Getting your files
+
+### ClearPass XML export
+
+In ClearPass Policy Manager, go to **Configuration › Services**, select the services you want, and click **Export**. **Export without a password**: that keeps secrets (shared secrets, passwords and similar) out of the file. Save the `.xml` file and upload it.
+
+An XML export doesn't record the order ClearPass evaluates services in, and it leaves out objects no exported service uses. For both of those, use a DB backup.
+
+### Cisco ISE XML export
+
+> **ISE support is alpha.** It has only had limited testing so far. Expect gaps and rough edges compared with ClearPass, and please [report](#reporting-problems) anything that looks wrong. Bringing it up to the ClearPass level is planned.
+
+In Cisco ISE, export your policy sets as XML with **Policy Export** (**Administration › System › Backup & Restore › Policy Export**). Upload the `.xml` file. Both RADIUS and TACACS policy sets are read.
+
+### ClearPass DB backup (`tipsdb`)
+
+A ClearPass configuration backup contains the policy database (`tipsdb`). Compared with an XML export it adds:
+
+- **Evaluation order**: services listed in the order ClearPass evaluates them.
+- **Every configured object**, including profiles and roles no service uses.
+- Profile types an XML export can't carry: **SNMP** and **Agent** enforcement profiles and **Downloadable User Role** settings.
+
+To get it:
+
+1. In ClearPass, take a backup (**Administration › Server Manager › Server Configuration**, select the server, **Back Up**). Back up **only the configuration**, with no other options ticked. Download the backup.
+2. Open the downloaded archive with any archive tool and go into the **Policy Manager** folder.
+3. Upload the **`tipsdb.pgdump`** file from that folder.
+
+Don't upload the backup archive itself: it isn't recognised.
+
+### Supported versions
+
+Developed and tested with exports and backups from **ClearPass 6.11** and with policy exports from **Cisco ISE 3.4** (ISE support is alpha; see above). Other versions will often work. If yours doesn't, please [report it](#reporting-problems), without attaching your file.
+
+Upload limits: 10 MB for XML exports, 100 MB for DB backups.
+
+## Your data and privacy
+
+Policy exports and backups describe your network and can contain sensitive details.
+
+- **Nothing leaves your machine.** The app makes no outbound network connections. It loads no web fonts, CDNs or analytics, and never contacts ClearPass, ISE or any other system.
+- **Nothing is stored.** Each upload is processed and then discarded. There's no database and no saved history. Closing the browser tab discards your diagram and notes.
+- **Only reachable from your own computer by default.** See [Sharing on a network](#sharing-on-a-network) before changing that.
+- **DB backups are read selectively.** Only an allow-list of policy tables and columns is extracted (`src/pgdump_reader.py`). Secret-bearing tables (local and admin users, NAD shared secrets, certificates, auth-source credentials) are never read. Profile attributes that look like secrets (passphrases, passwords, PSKs, keys) are shown as `(hidden)`.
+- **Treat your exports as sensitive.** Diagrams and PDF appendices contain whatever the policy contains: names, conditions, IP addresses and attribute values. ClearPass blanks secrets in its own XML exports, but check before sharing.
+- **Logs:** service and policy names can appear in the Docker container logs (`docker compose logs`).
+
+## Running with Docker
+
+`docker compose up --build` builds and starts two containers: the web app (nginx) and the API. Only the web app is published; it reaches the API internally.
+
+Optional settings go in a file named `.env` next to `docker-compose.yml`, or on the command line:
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
@@ -88,6 +100,8 @@ or on the command line:
 | `PV_BIND_ADDRESS` | `127.0.0.1` | `127.0.0.1` = this computer only; `0.0.0.0` = other devices can connect (see below) |
 
 Example: `PV_PORT=9000 docker compose up --build`
+
+To stop the app: `docker compose down`. To check it's up: http://localhost:8080/api/health
 
 ### Sharing on a network
 
@@ -110,11 +124,60 @@ For anything beyond a trusted network, put the app behind a reverse proxy you
 already run that adds HTTPS and authentication, and keep `PV_BIND_ADDRESS` at
 its default so only the proxy can reach it.
 
+### Installing on an offline (air-gapped) machine
+
+Building the images needs internet access, but running them doesn't. Build on a connected machine and copy the images across:
+
+1. **On a connected machine**, from the project folder:
+
+   ```bash
+   docker compose build
+   docker save policy-visualizer-api policy-visualizer-frontend | gzip > policy-visualizer-images.tar.gz
+   ```
+
+   Build on the same kind of processor as the offline machine. To build for an Intel/AMD machine from an Apple Silicon Mac, run `DOCKER_DEFAULT_PLATFORM=linux/amd64 docker compose build` instead.
+
+2. **Copy** `policy-visualizer-images.tar.gz` and the project folder to the offline machine.
+
+3. **On the offline machine**, from the project folder:
+
+   ```bash
+   docker load -i policy-visualizer-images.tar.gz
+   docker compose up --no-build
+   ```
+
+## Troubleshooting
+
+| Problem | What to do |
+|---------|------------|
+| `port is already allocated` / `address already in use` when starting | Something else uses port 8080. Pick another: `PV_PORT=9000 docker compose up`. |
+| Page won't load at http://localhost:8080 | Check both containers are running with `docker compose ps`. If you changed `PV_PORT`, use that port. |
+| "Unrecognized file" | The file isn't a ClearPass/ISE XML export or a `tipsdb` dump. A common cause is uploading the whole backup archive instead of `tipsdb.pgdump` from its Policy Manager folder. |
+| "Only .xml exports and .pgdump/.dump … are accepted" | You uploaded a different file type, such as the backup archive. Upload the `.xml` export or `tipsdb.pgdump`. |
+| "pg_restore could not read the file" | The file isn't a valid `tipsdb` dump, or it was damaged while copying. Extract it from the backup again. |
+| "Upload exceeds the … MB limit" | The limits are 10 MB for XML and 100 MB for DB backups. For XML, export fewer services at a time. |
+| "Bad Gateway" or "Gateway Timeout" | The API container isn't running or is still starting. Check `docker compose ps` and `docker compose logs api`. Very large DB backups can take longer than the 60-second web-server timeout. |
+| After an upgrade, buttons do nothing (e.g. "Export All") | Your browser is using a cached copy of the old version. Reload with **Ctrl+Shift+R** (Windows/Linux) or **Cmd+Shift+R** (Mac). |
+| A diagram is wrong or a setting is missing | Please [report it](#reporting-problems). In the details panel, the "Other settings — not interpreted" sections list settings the tool reads but doesn't interpret yet. |
+
+## Reporting problems
+
+Bug reports and feature requests are welcome as [GitHub issues](https://github.com/lazyjk/policy-visualizer/issues).
+
+**Never attach a real policy export or DB backup to an issue.** Instead:
+
+- Describe what you expected and what you saw. Screenshots are fine if they show nothing sensitive.
+- For ClearPass files, attach the **Coverage report** (button in the service picker). It contains only anonymous counts, no names or values. For ISE, say which ISE version the export came from.
+
+To report a privacy problem (for example, a secret that wasn't hidden), see [SECURITY.md](SECURITY.md).
+
 ## Run locally (without Docker)
+
+For development. Requirements: Python 3.11+ (the Docker image uses 3.12), Node.js 20.19+ or 22.12+, and `pg_restore` for DB backups (`brew install libpq` or `apt install postgresql-client`, or point the `PG_RESTORE` environment variable at the binary).
 
 ### 1) Backend/API
 
-From repository root:
+From the repository root:
 
 ```bash
 python -m venv .venv
@@ -133,28 +196,18 @@ npm install
 npm run dev
 ```
 
-Default frontend dev URL: http://localhost:5173
+Then open http://localhost:5173. The dev server forwards `/api` requests to port 8000.
 
 ## CLI usage (offline / scripted, ClearPass only)
 
-> The interactive web app (Docker or local dev) is the recommended workflow. The CLI renders static diagrams from ClearPass XML exports or DB backups and does not require the web stack.
-
-From repository root:
+The CLI renders static diagrams from ClearPass XML exports or DB backups without the web app. It needs Graphviz installed and on your PATH.
 
 ```bash
-python -m src.cli path/to/service.xml --output diagram.svg
-```
-
-Examples:
-
-```bash
-# List services in XML
+# List services
 python -m src.cli path/to/service.xml --list-services
 
-# Render specific service
+# Render a service (SVG, PNG or PDF)
 python -m src.cli path/to/service.xml --service "My Service Name" --output diagram.svg
-
-# Render PNG/PDF
 python -m src.cli path/to/service.xml --output diagram.png --format png
 python -m src.cli path/to/service.xml --output diagram.pdf --format pdf
 
@@ -165,52 +218,52 @@ python -m src.cli path/to/tipsdb.pgdump --list-services
 python -m src.cli path/to/service.xml --coverage > coverage.json
 ```
 
-## API endpoints
+## For developers
 
-- `GET /api/health` — liveness check
-- `POST /api/services` — upload a file and list services (ClearPass/ISE XML or ClearPass `.pgdump`; format auto-detected)
-- `POST /api/flow` — upload a file and compile the selected/default service to Flow IR
-- `POST /api/xref` — where-used / unused-object report (ClearPass)
-- `POST /api/coverage` — anonymous coverage report (ClearPass)
+### How it works
 
-The maximum upload size is **10 MB** for XML and **100 MB** for DB backups (`PV_MAX_PGDUMP_MB`); larger files return HTTP `413`. Other error statuses: `415` (wrong extension), `422` (invalid XML, unreadable backup, or no services found), `500` (processing error, or `pg_restore` not installed). Unresolved object references are soft-failed — the API returns HTTP `200` with a `warnings` array in the response.
+Each input goes through a compiler pipeline: **parse** the XML or DB backup → **normalize** conditions into canonical Boolean expressions → build a deterministic **Policy IR** → compile a **Flow IR** graph → render it in the browser (React Flow + dagre). The same input always produces the same graph.
 
-## Test suite
+- **Backend/API:** Python, FastAPI, defusedxml
+- **Pipelines:** ClearPass (`src/parser.py`, `src/normalizer.py`, `src/policy_ir.py`, `src/flow_ir.py`), Cisco ISE (`src/ise_parser.py`, `src/ise_normalizer.py`, `src/ise_policy_ir.py`, `src/ise_flow_ir.py`), DB backups (`src/pgdump_reader.py`, `src/pgdump_rules.py`, `src/pgdump_parser.py`, feeding the ClearPass pipeline)
+- **Frontend:** React + TypeScript + Vite + React Flow + dagre + Tiptap
+- **Packaging:** Docker Compose (nginx serving the frontend and proxying `/api` to the API container)
 
-From repository root:
+### API endpoints
+
+- `GET /api/health`: liveness check
+- `POST /api/services`: upload a file and list its services
+- `POST /api/flow`: upload a file and compile the selected (or first) service to Flow IR
+- `POST /api/xref`: where-used / unused-object report (ClearPass)
+- `POST /api/coverage`: anonymous coverage report (ClearPass)
+
+Error statuses: `413` (too large), `415` (wrong extension), `422` (invalid or unrecognized file, or no services), `404` (unknown service), `500` (processing error, or `pg_restore` not installed). Unresolved object references don't fail the request: it returns `200` with a `warnings` list.
+
+### Test suite
+
+From the repository root:
 
 ```bash
 pip install -r requirements-dev.txt   # once: adds pytest and httpx
 .venv/bin/pytest tests/
 ```
 
-Current collected count: **513 tests**. The DB-backup tests run against a sanitized COPY-text extract (`tests/fixtures/pgdump/`), so they don't need `pg_restore`; one integration test runs only when a local backup and `pg_restore` are present.
+There are currently **513 tests**. The DB-backup tests use a sanitized extract (`tests/fixtures/pgdump/`), so they don't need `pg_restore`. One integration test runs only when a local backup and `pg_restore` are present.
 
-To regenerate the documented totals:
+The frontend has no unit tests. Check it with `npm run build` and `npm run lint` in `frontend/`.
 
-```bash
-# Total collected tests (includes parametrized expansion)
-.venv/bin/python -m pytest --collect-only -q tests
+### Project structure
 
-# Per-file collected counts
-.venv/bin/python -m pytest --collect-only -q tests | awk -F'::' '/^tests\//{count[$1]++} END{for (f in count) printf "%s %d\n", f, count[f]}' | sort
-```
+- `src/`: compiler pipelines (ClearPass, ISE, DB backup), reports (`xref.py`, `coverage.py`), Graphviz renderer, CLI
+- `api/`: FastAPI app and routes (`api/routes/flow.py`)
+- `frontend/`: React app (upload, service picker, diagram, details panel, export)
+- `tests/`: tests and sanitized fixtures
+- `tools/`: fixture tooling, `sanitize_fixture.py` (replace identifying lab values) and `extract_pgdump_fixture.py` (build a committable extract from a backup)
+- `docs/`: feature specs and per-version release notes (`docs/releases/`)
 
-## Project structure (high level)
+### History
 
-- `src/` — ClearPass and ISE compiler pipelines (parser → normalizer → policy IR → flow IR), DB-backup input (`pgdump_reader.py`, `pgdump_rules.py`, `pgdump_parser.py`), reports (`xref.py`, `coverage.py`), renderer, CLI
-- `tools/` — fixture tooling: `sanitize_fixture.py` (replace identifying lab values) and `extract_pgdump_fixture.py` (build a committable extract from a backup)
-- `api/` — FastAPI app and routes (`api/routes/flow.py`)
-- `frontend/` — React app: upload, service picker, diagram, details panel and export
-- `tests/` — parser/normalizer/policy/flow/API tests and fixtures
-- `docs/` — feature specs, release map (2.0, historical), and per-version release notes (`docs/releases/`)
-
-## Notes
-
-- Supports Aruba ClearPass and Cisco ISE XML exports and ClearPass DB backups; format is auto-detected on upload.
-- Annotations support rich text (bold, italic, bullets, fonts, images) via the WYSIWYG editor.
-- The app is deterministic by design: same XML input produces the same compiled graph structure.
-- The Policy Builder tab (live ClearPass connection, v4.0.0-beta.1/beta.2) was removed to keep the tool strictly offline. Its code remains in git history; see the 4.0.0-beta release notes.
+The Policy Builder tab from v4.0.0-beta.1/beta.2, which connected to a live ClearPass appliance, was removed to keep the tool strictly offline. Its code remains in git history; see the 4.0.0-beta release notes.
 
 ## License
 
