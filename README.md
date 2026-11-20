@@ -26,19 +26,8 @@ Policy Visualizer converts a network policy XML service export (or a ClearPass D
 - **Coverage report**: anonymous feature counts (templates, profile types, condition operators, uninterpreted settings) with no names or values, safe to share to help prioritise support
 - Exports diagrams to PNG, SVG, PDF, and Draw.io format (BETA)
 - Exports PDF with optional policy details appendix (service settings, rule tables, conditions, actions, profile attributes)
-- Builds new policies interactively in the **Policy Builder** tab (v4.0.0-beta.2): connect to a live ClearPass appliance, browse policy elements, compose rules on a canvas, and preview the resulting flow diagram
 - Supports static SVG/PNG/PDF generation via CLI (ClearPass only; offline/scripted use)
-
-## Policy Builder (v4.0.0-beta.2)
-
-The **Build** tab connects directly to a live ClearPass REST API to browse existing policy elements (roles, profiles, enforcement policies, auth sources) and build a new service from scratch on an interactive canvas. A **Preview** button compiles the canvas state to a flow diagram without writing back to the appliance.
-
-- Credential entry (host, client ID/secret) sent per-request — no server-side credential storage
-- Element library with drag-to-canvas support
-- Condition builder (AND/OR predicates) and rule editor
-- Template loader (pull an existing service from the appliance as a starting point)
-
-**Note:** ISE support in the Builder is deferred to a later release. Write-back to the appliance (Phase 2) is also deferred to v4.0.0 GA.
+- **Works fully offline**: the app makes no outbound network connections and never talks to a live ClearPass or ISE system; it only reads the files you upload, and stores nothing
 
 ## ClearPass DB backups (.pgdump)
 
@@ -115,10 +104,7 @@ understand what you're exposing:
 - **There is no login.** Anyone who can reach that address can use the app
   and upload files.
 - **There is no HTTPS.** Uploaded policy exports and backups cross the
-  network unencrypted.
-- **The Build tab connects to live ClearPass/ISE systems from the server.**
-  On a shared network, anyone who can reach the app can make the server
-  connect to other hosts. Only share on a network you trust.
+  network unencrypted. Only share on a network you trust.
 
 For anything beyond a trusted network, put the app behind a reverse proxy you
 already run that adds HTTPS and authentication, and keep `PV_BIND_ADDRESS` at
@@ -186,10 +172,6 @@ python -m src.cli path/to/service.xml --coverage > coverage.json
 - `POST /api/flow` — upload a file and compile the selected/default service to Flow IR
 - `POST /api/xref` — where-used / unused-object report (ClearPass)
 - `POST /api/coverage` — anonymous coverage report (ClearPass)
-- `POST /api/flow/from-ir` — compile a Policy Builder canvas payload (JSON, no XML) to Flow IR
-- `POST /api/builder/clearpass/connect` — test ClearPass API credentials
-- `POST /api/builder/clearpass/elements` — fetch policy elements from a live ClearPass appliance
-- (and 3 additional builder proxy endpoints; see `api/routes/builder.py`)
 
 The maximum upload size is **10 MB** for XML and **100 MB** for DB backups (`PV_MAX_PGDUMP_MB`); larger files return HTTP `413`. Other error statuses: `415` (wrong extension), `422` (invalid XML, unreadable backup, or no services found), `500` (processing error, or `pg_restore` not installed). Unresolved object references are soft-failed — the API returns HTTP `200` with a `warnings` array in the response.
 
@@ -198,10 +180,11 @@ The maximum upload size is **10 MB** for XML and **100 MB** for DB backups (`PV_
 From repository root:
 
 ```bash
+pip install -r requirements-dev.txt   # once: adds pytest and httpx
 .venv/bin/pytest tests/
 ```
 
-Current collected count: **578 tests**. The DB-backup tests run against a sanitized COPY-text extract (`tests/fixtures/pgdump/`), so they don't need `pg_restore`; one integration test runs only when a local backup and `pg_restore` are present.
+Current collected count: **513 tests**. The DB-backup tests run against a sanitized COPY-text extract (`tests/fixtures/pgdump/`), so they don't need `pg_restore`; one integration test runs only when a local backup and `pg_restore` are present.
 
 To regenerate the documented totals:
 
@@ -215,10 +198,10 @@ To regenerate the documented totals:
 
 ## Project structure (high level)
 
-- `src/` — ClearPass and ISE compiler pipelines (parser → normalizer → policy IR → flow IR), DB-backup input (`pgdump_reader.py`, `pgdump_rules.py`, `pgdump_parser.py`), reports (`xref.py`, `coverage.py`), renderer, CLI; Policy Builder API clients (`clearpass_client.py`, `ise_client.py`)
+- `src/` — ClearPass and ISE compiler pipelines (parser → normalizer → policy IR → flow IR), DB-backup input (`pgdump_reader.py`, `pgdump_rules.py`, `pgdump_parser.py`), reports (`xref.py`, `coverage.py`), renderer, CLI
 - `tools/` — fixture tooling: `sanitize_fixture.py` (replace identifying lab values) and `extract_pgdump_fixture.py` (build a committable extract from a backup)
-- `api/` — FastAPI app, flow routes, and Policy Builder proxy routes (`api/routes/builder.py`, `api/schemas_builder.py`)
-- `frontend/` — React app; Visualize tab (diagram + export); Build tab (`frontend/src/components/builder/`)
+- `api/` — FastAPI app and routes (`api/routes/flow.py`)
+- `frontend/` — React app: upload, service picker, diagram, details panel and export
 - `tests/` — parser/normalizer/policy/flow/API tests and fixtures
 - `docs/` — feature specs, release map (2.0, historical), and per-version release notes (`docs/releases/`)
 
@@ -227,7 +210,7 @@ To regenerate the documented totals:
 - Supports Aruba ClearPass and Cisco ISE XML exports and ClearPass DB backups; format is auto-detected on upload.
 - Annotations support rich text (bold, italic, bullets, fonts, images) via the WYSIWYG editor.
 - The app is deterministic by design: same XML input produces the same compiled graph structure.
-- The **Build** tab (Policy Builder) is a beta feature in v4.0.0-beta.2; write-back to the appliance is deferred to v4.0.0 GA. The Policy Builder canvas is local only until then.
+- The Policy Builder tab (live ClearPass connection, v4.0.0-beta.1/beta.2) was removed to keep the tool strictly offline. Its code remains in git history; see the 4.0.0-beta release notes.
 
 ## License
 

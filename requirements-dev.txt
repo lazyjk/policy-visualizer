@@ -1,0 +1,5 @@
+# Test-only dependencies (not installed in the Docker image).
+# Install with: pip install -r requirements-dev.txt
+-r requirements.txt
+pytest>=8.0
+httpx>=0.27  # required by fastapi.testclient

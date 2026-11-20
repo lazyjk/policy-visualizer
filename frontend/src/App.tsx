@@ -7,12 +7,9 @@ import type { CoverageReport, FlowIR, FlowNode, ServiceSummary, XrefReport } fro
 import PolicyDetailsPanel from "./components/PolicyDetailsPanel";
 import ConfigReportModal from "./components/ConfigReportModal";
 import CoverageModal from "./components/CoverageModal";
-import BuilderView from "./components/builder/BuilderView";
 import { DiagramSessionProvider, useDiagramSession } from "./context/DiagramSessionContext";
 import { version } from "../package.json";
 import "./App.css";
-
-type ActiveTab = "visualize" | "build";
 
 export default function App() {
   return (
@@ -24,7 +21,6 @@ export default function App() {
 
 function AppContent() {
   const { dispatch: sessionDispatch } = useDiagramSession();
-  const [activeTab, setActiveTab] = useState<ActiveTab>("visualize");
   const fileRef = useRef<File | null>(null);
   const [services, setServices] = useState<ServiceSummary[]>([]);
   const [selectedService, setSelectedService] = useState<string | null>(null);
@@ -108,7 +104,7 @@ function AppContent() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden" }}>
-      {/* Tab bar */}
+      {/* Header bar */}
       <div style={{
         display: "flex",
         alignItems: "center",
@@ -117,38 +113,13 @@ function AppContent() {
         padding: "0 16px",
         height: 44,
         flexShrink: 0,
-        gap: 4,
       }}>
-        <span style={{ fontWeight: 700, fontSize: 14, color: "#111827", marginRight: 16, fontFamily: "Helvetica, Arial, sans-serif" }}>
+        <span style={{ fontWeight: 700, fontSize: 14, color: "#111827", fontFamily: "Helvetica, Arial, sans-serif" }}>
           Policy Visualizer
         </span>
-        {(["visualize", "build"] as ActiveTab[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            style={{
-              padding: "6px 14px",
-              border: "none",
-              borderBottom: activeTab === tab ? "2px solid #2563eb" : "2px solid transparent",
-              background: "none",
-              fontFamily: "Helvetica, Arial, sans-serif",
-              fontSize: 13,
-              fontWeight: activeTab === tab ? 600 : 400,
-              color: activeTab === tab ? "#2563eb" : "#6b7280",
-              cursor: "pointer",
-              marginBottom: -1,
-            }}
-          >
-            {tab === "visualize" ? "Visualize" : "Build"}
-          </button>
-        ))}
       </div>
 
-      {/* Content — both tabs stay mounted to preserve state across switches */}
-      <div style={{ display: activeTab === "build" ? "flex" : "none", flex: 1, overflow: "hidden" }}>
-        <BuilderView />
-      </div>
-      <div style={{ display: activeTab === "visualize" ? "flex" : "none", flex: 1, overflow: "hidden" }}>
+      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
           <UploadPanel
             services={services}
             selectedService={selectedService}
