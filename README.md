@@ -10,7 +10,7 @@ It's built for network administrators who need to understand, review or document
 
 ## What it does
 
-- Reads **ClearPass** and **Cisco ISE** XML exports (RADIUS and TACACS) and **ClearPass DB backups** (`tipsdb`). The file type is detected automatically.
+- Reads **ClearPass** XML exports and DB backups (`tipsdb`), and **Cisco ISE** XML exports (alpha), for RADIUS and TACACS. The file type is detected automatically.
 - Draws each service as an interactive diagram: service match, authentication, role mapping and enforcement, in evaluation order.
 - **Policy Details panel**: click any decision or action to see the full rule condition, the action, and each enforcement profile's attributes (e.g. Aruba-User-Role, VLAN). With nothing selected, it shows a service summary.
 - Shows key profile attributes (role, VLAN, filter) directly under enforcement actions.
@@ -45,13 +45,15 @@ Upload one, pick a service, and click around the diagram.
 
 ### ClearPass XML export
 
-In ClearPass Policy Manager, go to **Configuration › Services**, select the services you want, and click **Export**. Save the `.xml` file and upload it.
+In ClearPass Policy Manager, go to **Configuration › Services**, select the services you want, and click **Export**. **Export without a password**: that keeps secrets (shared secrets, passwords and similar) out of the file. Save the `.xml` file and upload it.
 
 An XML export doesn't record the order ClearPass evaluates services in, and it leaves out objects no exported service uses. For both of those, use a DB backup.
 
 ### Cisco ISE XML export
 
-In Cisco ISE, export your policy sets as XML with **Policy Export** (**Administration › System › Backup & Restore › Policy Export**). Upload the `.xml` file. Both RADIUS and TACACS policy sets are supported.
+> **ISE support is alpha.** It has only had limited testing so far. Expect gaps and rough edges compared with ClearPass, and please [report](#reporting-problems) anything that looks wrong. Bringing it up to the ClearPass level is planned.
+
+In Cisco ISE, export your policy sets as XML with **Policy Export** (**Administration › System › Backup & Restore › Policy Export**). Upload the `.xml` file. Both RADIUS and TACACS policy sets are read.
 
 ### ClearPass DB backup (`tipsdb`)
 
@@ -63,15 +65,15 @@ A ClearPass configuration backup contains the policy database (`tipsdb`). Compar
 
 To get it:
 
-1. In ClearPass, take a configuration backup (**Administration › Server Manager › Server Configuration**, select the server, **Back Up**) and download it.
-2. Open the downloaded archive (`.tar.gz`) with any archive tool.
-3. Upload the `tipsdb` file from inside it. If it has no file extension, rename it to `tipsdb.pgdump` first. `.pgdump` and `.dump` are accepted.
+1. In ClearPass, take a backup (**Administration › Server Manager › Server Configuration**, select the server, **Back Up**). Back up **only the configuration**, with no other options ticked. Download the backup.
+2. Open the downloaded archive with any archive tool and go into the **Policy Manager** folder.
+3. Upload the **`tipsdb.pgdump`** file from that folder.
 
 Don't upload the backup archive itself: it isn't recognised.
 
 ### Supported versions
 
-Developed and tested with exports and backups from **ClearPass 6.11** and with **Cisco ISE 3.x** policy exports. Other versions will often work. If yours doesn't, please [report it](#reporting-problems), using the coverage report rather than your file.
+Developed and tested with exports and backups from **ClearPass 6.11** and with policy exports from **Cisco ISE 3.4** (ISE support is alpha; see above). Other versions will often work. If yours doesn't, please [report it](#reporting-problems), without attaching your file.
 
 Upload limits: 10 MB for XML exports, 100 MB for DB backups.
 
@@ -150,8 +152,8 @@ Building the images needs internet access, but running them doesn't. Build on a 
 |---------|------------|
 | `port is already allocated` / `address already in use` when starting | Something else uses port 8080. Pick another: `PV_PORT=9000 docker compose up`. |
 | Page won't load at http://localhost:8080 | Check both containers are running with `docker compose ps`. If you changed `PV_PORT`, use that port. |
-| "Unrecognized file" | The file isn't a ClearPass/ISE XML export or a `tipsdb` dump. Common causes: uploading the whole backup archive instead of the `tipsdb` file inside it, or a file that was renamed from something else. |
-| "Only .xml exports and .pgdump/.dump … are accepted" | Rename the `tipsdb` file from the backup to `tipsdb.pgdump`. |
+| "Unrecognized file" | The file isn't a ClearPass/ISE XML export or a `tipsdb` dump. A common cause is uploading the whole backup archive instead of `tipsdb.pgdump` from its Policy Manager folder. |
+| "Only .xml exports and .pgdump/.dump … are accepted" | You uploaded a different file type, such as the backup archive. Upload the `.xml` export or `tipsdb.pgdump`. |
 | "pg_restore could not read the file" | The file isn't a valid `tipsdb` dump, or it was damaged while copying. Extract it from the backup again. |
 | "Upload exceeds the … MB limit" | The limits are 10 MB for XML and 100 MB for DB backups. For XML, export fewer services at a time. |
 | "Bad Gateway" or "Gateway Timeout" | The API container isn't running or is still starting. Check `docker compose ps` and `docker compose logs api`. Very large DB backups can take longer than the 60-second web-server timeout. |
@@ -165,7 +167,7 @@ Bug reports and feature requests are welcome as [GitHub issues](https://github.c
 **Never attach a real policy export or DB backup to an issue.** Instead:
 
 - Describe what you expected and what you saw. Screenshots are fine if they show nothing sensitive.
-- Attach the **Coverage report** (button in the service picker). It contains only anonymous counts, no names or values.
+- For ClearPass files, attach the **Coverage report** (button in the service picker). It contains only anonymous counts, no names or values. For ISE, say which ISE version the export came from.
 
 To report a privacy problem (for example, a secret that wasn't hidden), see [SECURITY.md](SECURITY.md).
 
