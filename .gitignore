@@ -25,9 +25,17 @@ htmlcov/
 *.pdf
 # Allow tracked assets (e.g. README screenshots)
 !docs/assets/**
+# App logo shown on the upload screen (served from frontend/public)
+!frontend/public/policy_visualizer_logo.svg
 
 # Reference files (sensitive policy exports)
 reference-files/
+
+# Local Docker Compose settings (PV_PORT, PV_BIND_ADDRESS, ...)
+.env
+
+# Local project reviews (describe weaknesses / point at fixture data) — keep local
+docs/reviews/
 
 # Node / frontend
 frontend/node_modules/
@@ -47,3 +55,21 @@ frontend/dist/
 
 # VSCode
 .vscode/
+
+# ClearPass DB backups (contain secret-bearing tables) — never commit
+*.pgdump
+*.dump
+
+# Policy exports and diagram exports saved in the project folder — never
+# commit real customer data. Sanitized test fixtures are allowed back in below.
+*.xml
+*.copy.txt
+*.drawio
+*.zip
+*.jpg
+*.jpeg
+!tests/fixtures/**/*.xml
+!tests/fixtures/**/*.copy.txt
+# JSON downloads (e.g. coverage report) saved at the repo root; config files
+# such as frontend/package.json live in subfolders and are unaffected.
+/*.json

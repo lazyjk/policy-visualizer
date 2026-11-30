@@ -1,8 +1,9 @@
 /**
- * UploadPanel — XML file upload and optional service picker.
+ * UploadPanel — file upload (XML export or ClearPass DB backup) and service picker.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ServiceSummary } from "../api";
+import { templateLabel } from "../serviceLabels";
 
 interface Props {
   services: ServiceSummary[];
@@ -12,6 +13,10 @@ interface Props {
   error: string | null;
   onFileSelect: (file: File) => void;
   onServiceSelect: (id: string) => void;
+  /** Opens the where-used / unused-object report; undefined while unavailable. */
+  onOpenReport?: () => void;
+  /** Opens the anonymous coverage report; undefined while unavailable (e.g. ISE). */
+  onOpenCoverage?: () => void;
 }
 
 export default function UploadPanel({
@@ -22,6 +27,8 @@ export default function UploadPanel({
   error,
   onFileSelect,
   onServiceSelect,
+  onOpenReport,
+  onOpenCoverage,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -36,8 +43,24 @@ export default function UploadPanel({
     setSortOrder("none");
   }, [services]);
 
+  // Real services exclude ClearPass "------Name------" divider entries.
+  const realServiceCount = useMemo(() => services.filter((s) => !s.is_category).length, [services]);
+  // Only a DB backup carries ClearPass evaluation order; an XML export is
+  // grouped by service type instead.
+  const hasPrecedence = useMemo(() => services.some((s) => s.precedence != null), [services]);
+  const plainView = !filterType && !nameFilter.trim() && sortOrder === "none";
+
   const displayedServices = useMemo(() => {
-    let list = [...services];
+    const position = (s: ServiceSummary, i: number) =>
+      hasPrecedence ? (s.precedence ?? Number.MAX_SAFE_INTEGER) : (s.export_order ?? i);
+    let list = services
+      .map((s, i) => ({ s, i }))
+      .sort((a, b) => position(a.s, a.i) - position(b.s, b.i) || a.i - b.i)
+      .map(({ s }) => s);
+    // ClearPass "------Name------" divider services carry no policy. In true
+    // evaluation order (DB backup, unsorted, unfiltered) they become section
+    // headers; anywhere else their position means nothing, so they're hidden.
+    if (!(hasPrecedence && plainView)) list = list.filter((s) => !s.is_category);
     if (filterType) list = list.filter((s) => s.service_type === filterType);
     if (nameFilter.trim()) {
       const raw = nameFilter.trim();
@@ -50,15 +73,15 @@ export default function UploadPanel({
     if (sortOrder === "asc") list.sort((a, b) => a.name.localeCompare(b.name));
     else if (sortOrder === "desc") list.sort((a, b) => b.name.localeCompare(a.name));
     return list;
-  }, [services, filterType, nameFilter, sortOrder]);
+  }, [services, filterType, nameFilter, sortOrder, hasPrecedence, plainView]);
 
   function cycleSortOrder() {
     setSortOrder((prev) => (prev === "none" ? "asc" : prev === "asc" ? "desc" : "none"));
   }
 
   function handleFile(file: File) {
-    if (!file.name.endsWith(".xml")) {
-      alert("Please upload an XML file (.xml).");
+    if (!/\.(xml|pgdump|dump)$/i.test(file.name)) {
+      alert("Please upload an XML export (.xml) or a ClearPass DB backup (.pgdump).");
       return;
     }
     onFileSelect(file);
@@ -99,13 +122,15 @@ export default function UploadPanel({
         <input
           ref={inputRef}
           type="file"
-          accept=".xml"
+          accept=".xml,.pgdump,.dump"
           style={{ display: "none" }}
           onChange={handleChange}
         />
         <span style={{ fontSize: 28 }}>📁</span>
         <p style={{ margin: "8px 0 0", fontSize: 13, color: "#6b7280" }}>
-          {loading ? "Processing…" : "Drop a service or policy XML file here or click to browse"}
+          {loading
+            ? "Processing…"
+            : "Drop a service/policy XML export or a ClearPass DB backup (.pgdump) here, or click to browse"}
         </p>
       </div>
 
@@ -119,6 +144,25 @@ export default function UploadPanel({
         </div>
       )}
 
+      {(onOpenReport || onOpenCoverage) && (
+        <div style={{ display: "flex", gap: 6 }}>
+          {onOpenReport && (
+            <button onClick={onOpenReport} style={reportButtonStyle} title="Where objects are used, and what nothing uses">
+              Configuration report
+            </button>
+          )}
+          {onOpenCoverage && (
+            <button
+              onClick={onOpenCoverage}
+              style={reportButtonStyle}
+              title="Anonymous feature counts (no names or values) you can share to help prioritise support"
+            >
+              Coverage report
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Error */}
       {error && (
         <div style={errorStyle}>
@@ -129,12 +173,17 @@ export default function UploadPanel({
       {/* Service picker */}
       {services.length > 0 && (
         <div style={{ marginTop: 16 }}>
-          <p style={{ margin: "0 0 8px", fontSize: 13, fontWeight: 500 }}>
+          <p style={{ margin: "0 0 2px", fontSize: 13, fontWeight: 500 }}>
             Select a service to visualize:
+          </p>
+          <p style={{ margin: "0 0 8px", fontSize: 10, color: "#9ca3af" }}>
+            {hasPrecedence
+              ? "Listed in ClearPass evaluation order"
+              : "Listed in export file order — upload a DB backup for evaluation order"}
           </p>
 
           {/* Filter + sort controls — only shown when there are multiple services */}
-          {services.length > 1 && (
+          {realServiceCount > 1 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 8 }}>
               {/* Name filter + sort icon */}
               <div style={{ display: "flex", gap: 6 }}>
@@ -196,16 +245,35 @@ export default function UploadPanel({
           ) : (
             <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {displayedServices.map((svc) => {
+                if (svc.is_category) {
+                  return (
+                    <li key={svc.id} style={sectionHeaderStyle}>
+                      {svc.name.replace(/^-+|-+$/g, "").trim() || svc.name}
+                    </li>
+                  );
+                }
                 const isActive = svc.id === selectedService;
+                const enabled = svc.enabled !== false;
+                const tmpl = templateLabel(svc.template ?? "");
                 return (
                   <li key={svc.id} style={{ marginBottom: 6 }}>
                     <button
-                      style={isActive ? activeServiceButtonStyle : serviceButtonStyle}
+                      style={{
+                        ...(isActive ? activeServiceButtonStyle : serviceButtonStyle),
+                        ...(enabled ? {} : { opacity: isActive ? 0.8 : 0.55 }),
+                      }}
                       onClick={() => onServiceSelect(svc.id)}
-                      title={svc.description || undefined}
+                      title={[svc.description, enabled ? "" : "Disabled in ClearPass"].filter(Boolean).join("\n") || undefined}
                     >
-                      <span>{svc.name}</span>
+                      {hasPrecedence && svc.precedence != null && (
+                        <span style={precedenceStyle}>{svc.precedence}</span>
+                      )}
+                      <span style={serviceNameStyle}>{svc.name}</span>
                       <span style={serviceTypeBadgeStyle}>{svc.service_type}</span>
+                      {tmpl && tmpl !== svc.service_type && (
+                        <span style={serviceTypeBadgeStyle} title={svc.template}>{tmpl}</span>
+                      )}
+                      {!enabled && <span style={disabledBadgeStyle}>Disabled</span>}
                     </button>
                   </li>
                 );
@@ -249,6 +317,19 @@ const fileNameStyle: React.CSSProperties = {
   alignItems: "center",
 };
 
+const reportButtonStyle: React.CSSProperties = {
+  marginTop: 8,
+  width: "100%",
+  padding: "6px 10px",
+  fontSize: 12,
+  fontFamily: "inherit",
+  color: "#4338ca",
+  background: "#eef2ff",
+  border: "1px solid #c7d2fe",
+  borderRadius: 6,
+  cursor: "pointer",
+};
+
 const errorStyle: React.CSSProperties = {
   marginTop: 12,
   padding: "10px 12px",
@@ -262,6 +343,11 @@ const errorStyle: React.CSSProperties = {
 const serviceButtonStyle: React.CSSProperties = {
   width: "100%",
   textAlign: "left",
+  // Name and badges wrap inside the button instead of overflowing the panel.
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: 4,
   padding: "8px 10px",
   background: "#f3f4f6",
   border: "1px solid #e5e7eb",
@@ -292,8 +378,19 @@ const controlSelectStyle: React.CSSProperties = {
   cursor: "pointer",
 };
 
+const serviceNameStyle: React.CSSProperties = {
+  marginRight: 2,
+  minWidth: 0,
+  overflowWrap: "anywhere",
+};
+
 const serviceTypeBadgeStyle: React.CSSProperties = {
-  marginLeft: 6,
+  // Never wider than the button; long values (e.g. unknown raw templates) get "…".
+  display: "inline-block",
+  maxWidth: "100%",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
   fontSize: 10,
   fontWeight: 600,
   color: "#6b7280",
@@ -301,6 +398,32 @@ const serviceTypeBadgeStyle: React.CSSProperties = {
   borderRadius: 4,
   padding: "1px 5px",
   verticalAlign: "middle",
+};
+
+const sectionHeaderStyle: React.CSSProperties = {
+  margin: "10px 0 6px",
+  padding: "0 2px 2px",
+  fontSize: 10,
+  fontWeight: 700,
+  letterSpacing: "0.06em",
+  textTransform: "uppercase",
+  color: "#6b7280",
+  borderBottom: "1px solid #e5e7eb",
+};
+
+const precedenceStyle: React.CSSProperties = {
+  display: "inline-block",
+  minWidth: 18,
+  marginRight: 2,
+  fontSize: 10,
+  color: "#9ca3af",
+  fontVariantNumeric: "tabular-nums",
+};
+
+const disabledBadgeStyle: React.CSSProperties = {
+  ...serviceTypeBadgeStyle,
+  color: "#991b1b",
+  background: "#fee2e2",
 };
 
 const nameFilterStyle: React.CSSProperties = {
