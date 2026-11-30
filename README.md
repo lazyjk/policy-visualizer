@@ -4,7 +4,7 @@ Policy Visualizer turns an **Aruba ClearPass** or **Cisco ISE** policy export, o
 
 It's built for network administrators who need to understand, review or document NAC policy. It runs **entirely offline** on your own machine: it never connects to a live ClearPass or ISE system and never sends your data anywhere.
 
-**Status:** the `main` branch holds the latest release (v4.0.0-beta.2 pre-release; last stable release v3.3.3). The `develop` branch contains the work heading for 4.0.0.
+**Status:** the `main` branch holds the latest release (v4.0.0-beta.3 pre-release; last stable release v3.3.3). The `develop` branch contains the work heading for 4.0.0. See the [release notes](docs/releases/4.0.0-beta.3.md) for what's changed.
 
 ![Policy Visualizer showing a ClearPass 802.1X wireless service as a flow diagram, with the service picker on the left and the Policy Inspector on the right](docs/assets/main-screenshot.png)
 
