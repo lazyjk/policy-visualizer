@@ -6,7 +6,7 @@ It's built for network administrators who need to understand, review or document
 
 **Status:** the `main` branch holds the latest release (v4.0.0-beta.2 pre-release; last stable release v3.3.3). The `develop` branch contains the work heading for 4.0.0.
 
-![Policy Visualizer screenshot](docs/assets/policy-visualizer-screenshot.png)
+![Policy Visualizer showing a ClearPass 802.1X wireless service as a flow diagram, with the service picker on the left and the Policy Inspector on the right](docs/assets/main-screenshot.png)
 
 ## What it does
 
@@ -21,6 +21,18 @@ It's built for network administrators who need to understand, review or document
 - **Notes**: add rich-text sticky notes to a diagram.
 - **Export**: PNG, SVG, PDF (optionally with a policy-details appendix) and Draw.io (beta), or every service at once as a ZIP.
 - **CLI** for scripted, static diagrams (ClearPass only).
+
+<table>
+  <tr>
+    <td align="center" valign="top"><img src="docs/assets/details-panel.png" width="240" alt="Policy Details panel showing a rule's condition, action and enforcement profile attributes"><br><sub>Policy Details: condition, action, profile attributes and where used</sub></td>
+    <td align="center" valign="top"><img src="docs/assets/service-picker.png" width="220" alt="Service picker listing services in evaluation order with type and template badges and a disabled service"><br><sub>Service picker: evaluation order, types, templates, disabled services</sub></td>
+    <td align="center" valign="top"><img src="docs/assets/export-panel.png" width="200" alt="Export menu with PNG, SVG, PDF and Draw.io options and Export All"><br><sub>Export: one diagram or all of them as a ZIP</sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" colspan="2"><img src="docs/assets/search.png" width="440" alt="Search highlighting matching nodes with a 2 of 3 counter"><br><sub>Search: matches highlighted, everything else dimmed</sub></td>
+    <td align="center" valign="top"><img src="docs/assets/configuration-report.png" width="300" alt="Configuration report showing objects in use and objects no service uses"><br><sub>Configuration report: what's used and what isn't</sub></td>
+  </tr>
+</table>
 
 ## Quick start
 
